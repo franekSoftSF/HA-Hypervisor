@@ -565,9 +565,11 @@ def main() -> None:
     parser.add_argument("--cluster", help="cluster name, omit for a single node")
     parser.add_argument("--tls", action="store_true")
     parser.add_argument("--wol-port", type=int, default=9, help="UDP port for magic packets")
+    # Loopback unless asked: the e2e stack passes 0.0.0.0, its containers are only on their own network.
+    parser.add_argument("--listen", default="127.0.0.1", help="address for the API and Wake on LAN")
     args = parser.parse_args()
 
-    cluster = Cluster(name=args.cluster, host="0.0.0.0", tls=self_signed_context() if args.tls else None)  # noqa: S104
+    cluster = Cluster(name=args.cluster, host=args.listen, tls=self_signed_context() if args.tls else None)
     for item in args.node:
         name, port = item.split("=")
         cluster.add_node(name, int(port))
@@ -581,16 +583,16 @@ def main() -> None:
     cluster.add_guest(200, "pihole", first, kind="lxc", running=True)
     cluster.add_guest(9000, "debian-template", first, template=True)
     print("fake Proxmox VE ready", flush=True)  # noqa: T201
-    _serve_wol(cluster, args.wol_port)
+    _serve_wol(cluster, args.listen, args.wol_port)
 
 
-def _serve_wol(cluster: Cluster, port: int) -> None:
+def _serve_wol(cluster: Cluster, listen: str, port: int) -> None:
     """Power a node on when a magic packet for 02:00:00:00:00:NN arrives (NN = node index)."""
     import socket  # noqa: PLC0415
 
     names = list(cluster.nodes)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.bind(("0.0.0.0", port))  # noqa: S104
+    sock.bind((listen, port))
     while True:
         packet, _ = sock.recvfrom(1024)
         if len(packet) >= 102 and packet[:6] == b"\xff" * 6:

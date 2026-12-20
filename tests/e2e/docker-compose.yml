@@ -21,7 +21,7 @@ services:
     image: ha-hypervisor-test-agent
     volumes:
       - ../agent/fake_pve.py:/fake_pve.py:ro
-    command: ["python", "/fake_pve.py", "--tls", "--node", "pve=8006"]
+    command: ["python", "/fake_pve.py", "--tls", "--listen", "0.0.0.0", "--node", "pve=8006"]
 
   homeassistant:
     image: ghcr.io/home-assistant/home-assistant:stable
