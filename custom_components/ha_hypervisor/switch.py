@@ -52,6 +52,8 @@ async def async_setup_entry(
 _COMMA_LANGUAGES = frozenset(
     "bg cs da de el es et fi fr hr hu id it lt lv nb nl pl pt ro ru sk sl sr sv tr uk".split()
 )
+# What runs inside, for the list and the search of the panel.
+GUEST_DETAILS = ("os", "guest_os", "ips")
 USAGE_NUMBERS = ("cpu_mhz", "mem_mb", "mem_total_mb", "storage_gb")
 
 
@@ -107,7 +109,7 @@ class VmPower(ItemEntity, SwitchEntity):
     _attr_device_class = SwitchDeviceClass.SWITCH
     # Shown on the panel tiles; they change with every poll and would only
     # fill the recorder, the VM sensors keep the history.
-    _unrecorded_attributes = frozenset({"cpu", "memory", "disk", "host", *USAGE_NUMBERS})
+    _unrecorded_attributes = frozenset({"cpu", "memory", "disk", "host", *GUEST_DETAILS, *USAGE_NUMBERS})
 
     def __init__(self, link: AgentLink, item: dict[str, Any]) -> None:
         """Set the identity."""
@@ -126,7 +128,7 @@ class VmPower(ItemEntity, SwitchEntity):
         if item.get("host"):
             # The server it runs on: the panel groups the VMs by server.
             attributes["host"] = item["host"]
-        for key in USAGE_NUMBERS:
+        for key in (*GUEST_DETAILS, *USAGE_NUMBERS):
             if item.get(key) is not None:
                 attributes[key] = item[key]
         return attributes

@@ -19,6 +19,7 @@ from .errors import (
     PlatformUnavailable,
     ToolsUnavailable,
 )
+from .guest import clean_addresses, os_family
 from .power import HostPower, tcp_open
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,6 +46,9 @@ _VM_PATHS = [
     "summary.config.guestFullName",
     "summary.guest.toolsRunningStatus",
     "summary.guest.ipAddress",
+    # Reported by VMware Tools, the config only holds what was chosen in the wizard.
+    "summary.guest.guestFullName",
+    "guest.net",
     "summary.storage.committed",
     # Absent when the VM has no snapshot.
     "snapshot.rootSnapshotList",
@@ -98,6 +102,17 @@ def _snapshot_tree(nodes: Any) -> list[Any]:
         found.append(node)
         found.extend(_snapshot_tree(node.childSnapshotList))
     return found
+
+
+def _nic_addresses(nics: Any) -> list[str]:
+    """Return the addresses VMware Tools report for the network cards of a VM."""
+    # Interfaces made inside the guest (Docker, VPN) have no virtual card: their key is -1.
+    return [
+        address
+        for nic in nics or []
+        if nic.deviceConfigId is None or nic.deviceConfigId >= 0
+        for address in nic.ipAddress or []
+    ]
 
 
 def _snapshot_names(nodes: Any) -> list[str]:
@@ -227,6 +242,9 @@ class VimClient:
             if data.get("summary.config.template"):
                 continue
             host = data.get("summary.runtime.host")
+            reported_os = data.get("summary.guest.guestFullName")
+            configured_os = data.get("summary.config.guestFullName")
+            address = data.get("summary.guest.ipAddress")
             vms.append(
                 {
                     "id": data["summary.config.instanceUuid"],
@@ -242,8 +260,10 @@ class VimClient:
                     ),
                     "tools": str(data.get("summary.guest.toolsRunningStatus"))
                     == "guestToolsRunning",
-                    "ip": data.get("summary.guest.ipAddress"),
-                    "guest_os": data.get("summary.config.guestFullName"),
+                    "ip": address,
+                    "ips": clean_addresses([address, *_nic_addresses(data.get("guest.net"))]),
+                    "guest_os": reported_os or configured_os,
+                    "os": os_family(reported_os, configured_os),
                     "uptime_s": _int(data.get("summary.quickStats.uptimeSeconds")),
                     "snapshots": _snapshot_names(data.get("snapshot.rootSnapshotList")),
                 }

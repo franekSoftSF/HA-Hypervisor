@@ -36,6 +36,9 @@ const TEXT = {
     confirmStop: (name) => `Stop the scenario ${name}? Its VMs are shut down.`,
     noScenarios: "No scenarios. Add one under Settings → Devices & services → HA Hypervisor → Add scenario.",
     noVms: "No virtual machines.",
+    search: "Search: name, IP address, Windows, Linux, server",
+    found: (count) => `Found: ${count}`,
+    notFound: "Nothing matches the search.",
     vmsOn: (on, total) => `${on} of ${total} VMs running`,
     free: (free, total) => `${free} free of ${total}`,
     uptime: "up",
@@ -86,6 +89,9 @@ const TEXT = {
     confirmStop: (name) => `Zatrzymać scenariusz ${name}? Jego maszyny zostaną wyłączone.`,
     noScenarios: "Brak scenariuszy. Dodaj je w Ustawienia → Urządzenia oraz usługi → HA Hypervisor → Dodaj scenariusz.",
     noVms: "Brak maszyn wirtualnych.",
+    search: "Szukaj: nazwa, adres IP, Windows, Linux, serwer",
+    found: (count) => `Znalezione: ${count}`,
+    notFound: "Nic nie pasuje do wyszukiwania.",
     vmsOn: (on, total) => `włączone ${on} z ${total} maszyn`,
     free: (free, total) => `wolne ${free} z ${total}`,
     uptime: "działa",
@@ -231,6 +237,20 @@ const STYLE = `
     border-radius: 10px;
     background: var(--secondary-background-color, rgba(127, 127, 127, 0.15));
   }
+  .search { padding: 16px 16px 0; max-width: 1040px; margin: 0 auto; }
+  .search[hidden] { display: none; }
+  .search input {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+    font-size: 16px;
+    padding: 10px 14px;
+    color: var(--primary-text-color);
+    background: var(--card-background-color, var(--ha-card-background));
+    border: 1px solid var(--divider-color);
+    border-radius: var(--ha-card-border-radius, 12px);
+  }
+  .search input:focus { outline: 2px solid var(--primary-color); outline-offset: -1px; }
   .content { padding: 16px; max-width: 1040px; margin: 0 auto; }
   .agent + .agent { margin-top: 32px; }
   .heading {
@@ -337,6 +357,7 @@ const STYLE = `
   th.num, td.num { text-align: right; white-space: nowrap; }
   td.link { cursor: pointer; }
   td .line { display: flex; align-items: center; gap: 8px; }
+  td .os { --mdc-icon-size: 16px; color: var(--secondary-text-color); margin-left: 6px; }
   td .small { font-size: 12px; color: var(--secondary-text-color); }
   .bar {
     height: 4px;
@@ -353,6 +374,7 @@ const STYLE = `
   .message { padding: 32px 16px; text-align: center; color: var(--secondary-text-color); }
   @media (max-width: 600px) {
     .content { padding: 8px; }
+    .search { padding: 8px 8px 0; }
     .card { padding: 12px; }
     th.cpu, td.cpu { display: none; }
     .metric .value { font-size: 16px; }
@@ -371,6 +393,7 @@ class HaHypervisorPanel extends HTMLElement {
     this._logBusy = {};
     this._logError = {};
     this._open = readOpen();
+    this._query = "";
   }
 
   // A heading that folds the content under it; folded until opened, remembered per browser.
@@ -470,7 +493,7 @@ class HaHypervisorPanel extends HTMLElement {
       const stateObj = this._state(entityId);
       if (!stateObj) return parts.push("-");
       const a = stateObj.attributes;
-      parts.push(stateObj.state, a.cpu_mhz, a.mem_mb, a.mem_total_mb, a.storage_gb, a.host, a.error_code, a.finished);
+      parts.push(stateObj.state, a.cpu_mhz, a.mem_mb, a.mem_total_mb, a.storage_gb, a.host, a.os, a.guest_os, a.ips, a.error_code, a.finished);
     };
     for (const agent of this._layout.agents) {
       parts.push(agent.online, this._logBusy[agent.entry_id], this._logError[agent.entry_id]);
@@ -510,6 +533,22 @@ class HaHypervisorPanel extends HTMLElement {
       style,
       el("div", { class: "toolbar" }, menu, el("span", {}, this._text.title)),
       el("div", { class: "tabs", role: "tablist" }),
+      // Outside the content: drawing the cards again must not take the focus away.
+      el(
+        "div",
+        { class: "search" },
+        el("input", {
+          type: "search",
+          placeholder: this._text.search,
+          "aria-label": this._text.search,
+          oninput: (ev) => this._search(ev.target.value),
+          onkeydown: (ev) => {
+            if (ev.key !== "Escape") return;
+            ev.target.value = "";
+            this._search("");
+          },
+        }),
+      ),
       el("div", { class: "content" }),
     );
     if (customElements.get("ha-menu-button")) {
@@ -533,6 +572,17 @@ class HaHypervisorPanel extends HTMLElement {
         ),
       ),
     );
+  }
+
+  _search(text) {
+    this._query = text.trim().toLowerCase();
+    this._build();
+  }
+
+  // Every word has to be found somewhere, so "windows 10.0.1" narrows down.
+  _matches(...texts) {
+    const all = texts.flat().filter(Boolean).join("\n").toLowerCase();
+    return this._query.split(/\s+/).every((word) => all.includes(word));
   }
 
   _selectTab(tab) {
@@ -653,12 +703,16 @@ class HaHypervisorPanel extends HTMLElement {
           mem: number(a.mem_mb) || 0,
           memTotal: number(a.mem_total_mb) || 0,
           disk: number(a.storage_gb),
+          os: a.os,
+          guestOs: a.guest_os,
+          ips: a.ips || [],
         };
       });
   }
 
   // A table of VMs: each value with a bar showing its share of the whole card.
-  _vmTable(rows, locked) {
+  // withHost names the server in every row, for a list that mixes servers.
+  _vmTable(rows, locked, withHost = false) {
     const t = this._text;
     const n = this._numbers;
     const sum = (key, runningOnly) =>
@@ -678,7 +732,13 @@ class HaHypervisorPanel extends HTMLElement {
             "div",
             { class: "line" },
             this._dot(row.on ? "on" : "off"),
-            el("div", {}, el("div", {}, row.name), el("div", { class: "small" }, row.stateText)),
+            el(
+              "div",
+              {},
+              el("div", {}, row.name, this._osIcon(row)),
+              el("div", { class: "small" }, [row.stateText, row.guestOs, withHost && row.host].filter(Boolean).join(" · ")),
+              row.ips.length ? el("div", { class: "small", title: row.ips.join("\n") }, this._addresses(row.ips)) : null,
+            ),
           ),
         ),
         cell(row.on ? `${n.format(row.cpu)} MHz` : "—", row.on ? share(row.cpu, "cpu") : null, "cpu"),
@@ -708,6 +768,17 @@ class HaHypervisorPanel extends HTMLElement {
       ),
       el("tbody", {}, body),
     );
+  }
+
+  _osIcon(row) {
+    const icon = { windows: "mdi:microsoft-windows", linux: "mdi:linux" }[row.os];
+    return icon ? el("ha-icon", { class: "os", icon, title: row.guestOs || row.os }) : null;
+  }
+
+  // Two addresses fit in the row, the tooltip and the IP address sensor have all of them.
+  _addresses(ips) {
+    const more = ips.length - 2;
+    return ips.slice(0, 2).join(", ") + (more > 0 ? ` +${more}` : "");
   }
 
   _sortRows(rows) {
@@ -908,19 +979,56 @@ class HaHypervisorPanel extends HTMLElement {
     return el("div", { class: "card" }, el("table", {}, el("tbody", {}, rows)));
   }
 
+  _agentRows(agent) {
+    return this._vmRows(
+      agent.vms.filter((vm) => vm.entities.vm_power).map((vm) => ({ power: vm.entities.vm_power, name: vm.name })),
+    );
+  }
+
+  _onHost(row, host) {
+    return Boolean(row.host) && (row.host === host.id || row.host === host.name);
+  }
+
+  // Servers whose name matches in full, then the other matching VMs of each agent in one list.
+  _renderSearch(content) {
+    const t = this._text;
+    const agents = this._activeFirst(this._layout.agents, (agent) => this._agentActive(agent));
+    const blocks = [];
+    for (const agent of agents) {
+      const rows = this._agentRows(agent);
+      const hosts = agent.hosts.filter((host) => this._matches(host.name));
+      const found = rows.filter(
+        (row) =>
+          !hosts.some((host) => this._onHost(row, host)) &&
+          this._matches(row.name, row.os, row.guestOs, row.ips, row.host, agent.title),
+      );
+      if (!hosts.length && !found.length) continue;
+      const block = el(
+        "div",
+        { class: "agent" },
+        el("div", { class: "heading" }, `${agent.title} · ${t.found(hosts.length + found.length)}`),
+      );
+      for (const host of hosts) block.append(this._serverCard(agent, host, rows.filter((row) => this._onHost(row, host))));
+      if (found.length) {
+        const locked = this._running(agent) || !agent.online;
+        block.append(el("div", { class: "card" }, this._vmTable(this._sortRows(found), locked, true)));
+      }
+      blocks.push(block);
+    }
+    content.replaceChildren(...(blocks.length ? blocks : [el("div", { class: "message" }, t.notFound)]));
+  }
+
   _renderOverview(content) {
     const t = this._text;
     const agents = this._activeFirst(this._layout.agents, (agent) => this._agentActive(agent));
     const blocks = agents.map((agent) => {
       const block = el("div", { class: "agent" }, this._agentCard(agent));
-      const rows = this._vmRows(
-        agent.vms.filter((vm) => vm.entities.vm_power).map((vm) => ({ power: vm.entities.vm_power, name: vm.name })),
-      );
+      const rows = this._agentRows(agent);
       const placed = new Set();
       if (agent.hosts.length) {
         block.append(el("div", { class: "heading" }, `${t.servers} · ${agent.hosts.length}`));
         for (const host of this._activeFirst(agent.hosts, (item) => this._hostActive(item))) {
-          const mine = rows.filter((row) => row.host && (row.host === host.id || row.host === host.name));
+          const mine = rows.filter((row) => this._onHost(row, host));
           mine.forEach((row) => placed.add(row));
           block.append(this._serverCard(agent, host, mine));
         }
@@ -1027,7 +1135,9 @@ class HaHypervisorPanel extends HTMLElement {
       return;
     }
     const content = this.shadowRoot.querySelector(".content");
+    this.shadowRoot.querySelector(".search").hidden = this._tab !== "overview";
     if (this._tab === "scenarios") this._renderScenarios(content);
+    else if (this._query) this._renderSearch(content);
     else this._renderOverview(content);
   }
 }

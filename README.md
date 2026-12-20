@@ -8,7 +8,7 @@ cluster with HA), one agent per platform. Polish version: [README.pl.md](README.
 
 ![Dashboard](https://raw.githubusercontent.com/franekSoftSF/HA-Hypervisor/main/docs/images/en/dashboard.png)
 
-*Screenshots come from Home Assistant 2026.11 connected to `vcsim`, a vSphere simulator, so most metrics are low
+*Screenshots come from Home Assistant 2026.12 connected to `vcsim`, a vSphere simulator, so most metrics are low
 and host names are generated.*
 
 ```
@@ -24,7 +24,7 @@ stay on the agent.
 **The agent must run outside the cluster**, on an always-on machine in the management network. Otherwise it stops
 with the cluster and nothing can start it again.
 
-Requires Home Assistant 2026.11 or newer with the MQTT integration.
+Requires Home Assistant 2026.12 or newer with the MQTT integration.
 
 ## What you get
 
@@ -32,7 +32,7 @@ Requires Home Assistant 2026.11 or newer with the MQTT integration.
 |---|---|
 | Agent / cluster | cluster state, CPU and memory usage, hosts online, VMs running, operation and step, buttons: preview shutdown, shut down, start, cancel, refresh, arm switch |
 | Host | CPU, memory, uptime, power state, connection |
-| VM | power switch (guest shutdown), force power off, CPU, memory, storage, IP, host, guest tools, snapshots |
+| VM | power switch (guest shutdown), force power off, CPU, memory, storage, operating system, IP addresses, host, guest tools, snapshots |
 | Datastore | used %, free, capacity |
 | Scenario | start, stop, state |
 

@@ -23,6 +23,7 @@ from .errors import (
     PlatformError,
     PlatformUnavailable,
 )
+from .guest import OS_LINUX, clean_addresses, is_virtual_interface, os_family, qemu_os_name
 from .inventory import SOURCE_PROXMOX, View, is_system_vm
 from .power import HostPower, tcp_open
 
@@ -33,6 +34,8 @@ _TIMEOUT = 10
 _SNAPSHOT_TIMEOUT = 3600
 _TASK_POLL = 1.0
 _AGENT_TIMEOUT = 4
+# The system of a guest hardly ever changes: one question an hour, not one per poll.
+_OS_TTL = 3600
 
 GUEST_TYPES = ("qemu", "lxc")
 HA_STARTED = "started"
@@ -99,6 +102,8 @@ class ProxmoxClient:
             urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
         # Guests are located once per poll, actions use this cache.
         self._nodes: dict[str, str] = {}
+        # path -> (time read, answer), see _cached.
+        self._os_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
     def _request(
         self, method: str, path: str, wait: float = _TIMEOUT, **params: Any
@@ -159,8 +164,8 @@ class ProxmoxClient:
         """Ask the HA manager to start or stop a resource."""
         self._request("PUT", f"/cluster/ha/resources/{quote(sid)}", state=state)
 
-    def guest_ips(self, node: str, kind: str, vmid: int) -> tuple[bool, str | None]:
-        """Return (guest tools answer, first IPv4 address) of a running guest."""
+    def guest_ips(self, node: str, kind: str, vmid: int) -> tuple[bool, list[str]]:
+        """Return (guest tools answer, addresses, IPv4 first) of a running guest."""
         try:
             if kind == "qemu":
                 data = self._request(
@@ -172,23 +177,59 @@ class ProxmoxClient:
                 addresses = [
                     address.get("ip-address")
                     for interface in interfaces
-                    if interface.get("name") != "lo"
+                    if not is_virtual_interface(interface.get("name"))
                     for address in interface.get("ip-addresses") or []
-                    if address.get("ip-address-type") == "ipv4"
                 ]
             else:
                 interfaces = self._request(
                     "GET", f"/nodes/{quote(node)}/lxc/{vmid}/interfaces", wait=_AGENT_TIMEOUT
                 ) or []
                 addresses = [
-                    str(interface.get("inet", "")).split("/")[0]
+                    interface.get(family)
                     for interface in interfaces
-                    if interface.get("name") != "lo" and interface.get("inet")
+                    if not is_virtual_interface(interface.get("name"))
+                    for family in ("inet", "inet6")
                 ]
         except (PlatformError, PlatformUnavailable, GuestNotFound):
             # No guest agent in the VM, or it is not running yet.
-            return kind == "lxc", None
-        return True, next((address for address in addresses if address), None)
+            return kind == "lxc", []
+        return True, clean_addresses(addresses)
+
+    def _cached(self, path: str) -> dict[str, Any]:
+        """Read something that hardly changes. A failure is not kept, the last answer is."""
+        known = self._os_cache.get(path)
+        if known and time.monotonic() - known[0] < _OS_TTL:
+            return known[1]
+        try:
+            data = self._request("GET", path, wait=_AGENT_TIMEOUT) or {}
+        except (PlatformError, PlatformUnavailable, GuestNotFound) as err:
+            _LOGGER.debug("%s: %s", path, err)
+            return known[1] if known else {}
+        self._os_cache[path] = (time.monotonic(), data)
+        return data
+
+    def guest_os(self, node: str, kind: str, vmid: int, tools: bool) -> tuple[str, str | None]:
+        """Return (name, family) of the system of a guest.
+
+        The guest agent knows the real one. Without it the OS type chosen in
+        Proxmox is used, which also works for a guest that is off.
+        """
+        base = f"/nodes/{quote(node)}/{kind}/{vmid}"
+        ostype = str(self._cached(f"{base}/config").get("ostype") or "")
+        if kind == "lxc":
+            distribution = "" if ostype in ("", "unmanaged") else f"{ostype.capitalize()} "
+            return f"{distribution}LXC container", OS_LINUX
+        configured = qemu_os_name(ostype)
+        info_path = f"{base}/agent/get-osinfo"
+        if tools:
+            info = self._cached(info_path)
+        else:
+            info = self._os_cache.get(info_path, (0.0, {}))[1]
+        result = info.get("result") or {}
+        reported = result.get("pretty-name") or result.get("name")
+        # "mswindows" on Windows, the distribution id on Linux.
+        family = os_family(reported, result.get("id"), configured)
+        return reported or configured or "QEMU virtual machine", family
 
     # ------------------------------------------------------------ the guests
 
@@ -447,11 +488,13 @@ def build_pve_view(config: AgentConfig, infra: PveInfra) -> View:
         vm_id = guest_id(kind, vmid)
         placement[vm_id] = node
         running = item.get("status") == "running"
-        tools, address = (False, None)
+        tools, addresses = False, []
         if running:
-            tools, address = client.guest_ips(node, kind, vmid)
+            tools, addresses = client.guest_ips(node, kind, vmid)
         snapshots: list[str] = []
+        guest_os, family = None, None
         if view.hosts.get(node, {}).get("connected"):
+            guest_os, family = client.guest_os(node, kind, vmid, tools)
             snapshots = client.list_snapshots(node, kind, vmid)
         cpus = _int(item.get("maxcpu"))
         view.vms[vm_id] = {
@@ -467,8 +510,10 @@ def build_pve_view(config: AgentConfig, infra: PveInfra) -> View:
             "cpus": cpus,
             "storage_gb": round(_int(item.get("maxdisk")) / _GB, 2),
             "tools": tools,
-            "ip": address,
-            "guest_os": "LXC container" if kind == "lxc" else "QEMU virtual machine",
+            "ip": addresses[0] if addresses else None,
+            "ips": addresses,
+            "guest_os": guest_os,
+            "os": family,
             "uptime_s": _int(item.get("uptime")),
             "ha": ha.get(ha_sid(kind, vmid)),
             "snapshots": snapshots,

@@ -130,3 +130,28 @@ async def test_vm_switch_numbers_and_decimal_comma(hass, agent):
     assert web.attributes["disk"] == "15,0 GiB"
     assert web.attributes["mem_mb"] == 1536 and web.attributes["storage_gb"] == 15.0
     assert web.attributes["host"] == "esxi1"  # the panel groups the VMs by server
+
+
+async def test_vm_os_and_addresses(hass, agent):
+    await setup_entry(hass, agent)
+    web = hass.states.get(entity(hass, "switch", f"{AGENT}_vms_vm-1_power"))
+    assert web.attributes["os"] == "linux"
+    assert web.attributes["guest_os"] == "Debian GNU/Linux 13"
+    assert web.attributes["ips"] == ["10.0.0.1", "2001:db8::1"]
+    system = hass.states.get(entity(hass, "sensor", f"{AGENT}_vms_vm-1_vm_os"))
+    assert system.state == "linux" and system.attributes["name"] == "Debian GNU/Linux 13"
+    address = hass.states.get(entity(hass, "sensor", f"{AGENT}_vms_vm-1_vm_ip"))
+    assert address.state == "10.0.0.1"
+    assert address.attributes["addresses"] == ["10.0.0.1", "2001:db8::1"]
+
+
+async def test_agent_without_os_and_address_list(hass, agent):
+    await setup_entry(hass, agent)
+    document = state_doc()
+    for vm in document["vms"]:
+        del vm["os"], vm["ips"]  # an agent older than these fields
+    agent.fire("state", "state", document)
+    await hass.async_block_till_done()
+    system = hass.states.get(entity(hass, "sensor", f"{AGENT}_vms_vm-1_vm_os"))
+    assert system.state == "unknown"
+    assert "ips" not in hass.states.get(entity(hass, "switch", f"{AGENT}_vms_vm-1_power")).attributes

@@ -33,6 +33,9 @@ def rename_vms() -> None:
     machines = sorted(view.view, key=lambda vm: vm.name)
     for machine, name in zip(machines, VM_NAMES, strict=True):
         machine.Rename_Task(newName=name)
+        # Windows and Linux icons on the panel; vcsim reports the guest id as the system name.
+        guest = "debian12_64Guest" if name == "web01" else "windows2022srvNext_64Guest"
+        machine.ReconfigVM_Task(spec=vim.vm.ConfigSpec(guestId=guest))
     time.sleep(5)
 
 
@@ -172,6 +175,19 @@ def capture(page: Page, language: str, entry_id: str) -> None:
     rows = page.locator("ha-hypervisor-panel .card tbody tr").count()
     assert rows == 4, f"overview tables show {rows} rows"  # 3 VMs on the server, 1 datastore
     shot(page, language, "dashboard")
+
+    # The search: one VM out of three, the server named in the row; Escape brings the cards back.
+    search = page.locator("ha-hypervisor-panel .search input")
+    search.fill("sql")
+    settle(page, 1)
+    rows = page.locator("ha-hypervisor-panel .card tbody tr").count()
+    assert rows == 1, f"search shows {rows} rows"
+    page.set_viewport_size({"width": 1100, "height": 420})
+    shot(page, language, "search")
+    search.press("Escape")
+    settle(page, 1)
+    rows = page.locator("ha-hypervisor-panel .card tbody tr").count()
+    assert rows == 4, f"after the search {rows} rows"
 
     # The scenarios tab; back to the overview afterwards, the panel remembers the tab.
     page.set_viewport_size({"width": 1100, "height": 860})

@@ -175,6 +175,10 @@
       "vm_cpu_used": { "name": "Zużyte CPU" },
       "vm_host": { "name": "Host" },
       "vm_ip": { "name": "Adres IP" },
+      "vm_os": {
+        "name": "System operacyjny",
+        "state": { "windows": "Windows", "linux": "Linux", "other": "Inny" }
+      },
       "vm_snapshots": { "name": "Migawki", "unit_of_measurement": "migawek" },
       "vm_memory_used": { "name": "Zużyta pamięć" },
       "vm_storage": { "name": "Zajęty dysk" },

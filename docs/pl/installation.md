@@ -16,7 +16,7 @@ Home Assistant + integracja  <->  Mosquitto  <--MQTT po TLS--  agent
 
 | Co | Szczegóły |
 |---|---|
-| Home Assistant | 2026.11 lub nowszy, z integracją MQTT. HACS nie jest potrzebny, zastąpił go wbudowany Marketplace |
+| Home Assistant | 2026.12 lub nowszy, z integracją MQTT. HACS nie jest potrzebny, zastąpił go wbudowany Marketplace |
 | Urządzenie dla agenta | Zawsze włączone, **poza klastrem**, w sieci zarządzania vCenter, z Debianem lub Ubuntu (albo Dockerem). Raspberry Pi, mini PC albo VM na innym sprzęcie |
 | Sieć od agenta | vCenter i każdy ESXi na 443, każdy BMC na 443 i 623/udp, broker |
 | Zegar | NTP na agencie i na Home Assistancie. Polecenie wygasa po dwóch minutach |
@@ -156,7 +156,7 @@ pveum user token add ha-hypervisor@pve agent --privsep 0
 ```
 
 Ostatnie polecenie raz pokazuje sekret tokenu. `Sys.PowerMgmt` wyłącza węzły, `Sys.Console` zmienia stan zasobów HA,
-`VM.GuestAgent.Audit` odczytuje adresy IP maszyn (w Proxmox VE 9 zastąpiło `VM.Monitor`).
+`VM.GuestAgent.Audit` odczytuje adresy IP i system operacyjny maszyn (w Proxmox VE 9 zastąpiło `VM.Monitor`).
 
 **Agent na samym węźle Proxmox.** Przy jednym węźle agenta można zainstalować też na węźle (Proxmox VE 9 to Debian 13,
 polecenia wykonuj jako root, bez `sudo`). Agent rozpoznaje swój węzeł po nazwie hosta: wyłącza go jako ostatni, tuż
@@ -196,7 +196,7 @@ Paczki dla Debiana 12 lub nowszego i Ubuntu 22.04 lub nowszego, na amd64 i arm64
 Pythona i nie rusza systemowego.
 
 ```bash
-VERSION=0.10.1
+VERSION=0.11.0
 ARCH=$(dpkg --print-architecture)
 wget "https://github.com/franekSoftSF/HA-Hypervisor/releases/download/$VERSION/ha-hypervisor-agent_${VERSION}_$ARCH.deb"
 sudo apt install "./ha-hypervisor-agent_${VERSION}_$ARCH.deb"
@@ -393,6 +393,18 @@ działają, na końcu magazyny danych. Maszyna przeniesiona na inny serwer przec
 każdego scenariusza. Nowe serwery, maszyny i scenariusze pojawiają się bez żadnej edycji; przy kilku agentach każdy ma
 swój blok. Aktywne agenty, serwery i scenariusze są na górze, nieaktywne spadają na dół. Maszyny bez serwera są w
 zwiniętej sekcji **Pozostałe maszyny wirtualne**, którą rozwija się kliknięciem.
+
+Przy każdej maszynie widać system operacyjny (ikona Windows lub Linux i pełna nazwa) oraz adresy IP. Pole **szukania**
+w zakładce Przegląd znajduje maszyny wszystkich agentów po nazwie, adresie IP, systemie albo serwerze: `windows 10.0.1`
+pokaże maszyny z Windows w tej sieci. Escape czyści pole. Maszyn bez przełącznika zasilania (chronionych i vCenter) nie
+ma na liście.
+
+![Wyszukiwanie](../images/pl/search.png)
+
+Adresy wymagają VMware Tools lub agenta gościa QEMU w działającej maszynie. Bez nich system operacyjny to ten wybrany
+przy tworzeniu maszyny. Gdy agent jest starszy niż integracja, te pola są puste do czasu jego aktualizacji.
+Do automatyzacji służą sensory diagnostyczne **System operacyjny** (`windows`, `linux`, `other`, pełna nazwa w atrybucie
+`name`) i **Adres IP** (wszystkie w atrybucie `addresses`).
 
 ![Panel Hypervisor](../images/pl/dashboard.png)
 

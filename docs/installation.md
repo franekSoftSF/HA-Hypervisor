@@ -16,7 +16,7 @@ Home Assistant + integration  <->  Mosquitto  <--MQTT over TLS--  agent
 
 | What | Details |
 |---|---|
-| Home Assistant | 2026.11 or newer, with the MQTT integration. HACS is not needed, the built-in Marketplace replaced it |
+| Home Assistant | 2026.12 or newer, with the MQTT integration. HACS is not needed, the built-in Marketplace replaced it |
 | Machine for the agent | Always on, **outside the cluster**, in the vCenter management network, with Debian or Ubuntu (or Docker). A Raspberry Pi, a mini PC or a VM on other hardware |
 | Network from the agent | vCenter and every ESXi on 443, every BMC on 443 and 623/udp, the broker |
 | Clock | NTP on the agent and on Home Assistant. A command expires after two minutes |
@@ -156,7 +156,7 @@ pveum user token add ha-hypervisor@pve agent --privsep 0
 ```
 
 The last command prints the token secret once. `Sys.PowerMgmt` shuts nodes down, `Sys.Console` changes HA resource
-states, `VM.GuestAgent.Audit` reads guest IP addresses (Proxmox VE 9 replaced `VM.Monitor` with it).
+states, `VM.GuestAgent.Audit` reads guest IP addresses and the operating system (Proxmox VE 9 replaced `VM.Monitor` with it).
 
 **Agent on the Proxmox node itself.** For a single node the agent can also be installed on the node (Proxmox VE 9 is
 Debian 13, run the commands as root without `sudo`). It recognises its node by the host name: it shuts that node down
@@ -196,7 +196,7 @@ Packages for Debian 12 or newer and Ubuntu 22.04 or newer, on amd64 and arm64 (R
 brings its own Python and does not touch the system one.
 
 ```bash
-VERSION=0.10.1
+VERSION=0.11.0
 ARCH=$(dpkg --print-architecture)
 wget "https://github.com/franekSoftSF/HA-Hypervisor/releases/download/$VERSION/ha-hypervisor-agent_${VERSION}_$ARCH.deb"
 sudo apt install "./ha-hypervisor-agent_${VERSION}_$ARCH.deb"
@@ -393,6 +393,17 @@ that moves to another server moves to its card. **Scenarios**: one card per scen
 show up without any editing; with several agents each gets its own block. Active agents, servers and scenarios come
 first, inactive ones drop to the bottom. VMs without a server sit under **Other virtual machines**, folded until you
 open it.
+
+Every VM shows its operating system (Windows or Linux icon and the full name) and its IP addresses. The **search** box
+on the Overview tab finds VMs of all agents by name, IP address, operating system or server: `windows 10.0.1` lists
+Windows VMs in that network. Escape clears it. VMs without a power switch (protected ones and vCenter) are not listed.
+
+![Search](images/en/search.png)
+
+Addresses need VMware Tools or the QEMU guest agent in the running VM. Without them the operating system is the one
+chosen when the VM was created. Agent older than the integration: these fields stay empty until the agent is updated.
+For automations there are the diagnostic sensors **Operating system** (`windows`, `linux`, `other`, full name in the
+`name` attribute) and **IP address** (all of them in the `addresses` attribute).
 
 ![Hypervisor panel](images/en/dashboard.png)
 

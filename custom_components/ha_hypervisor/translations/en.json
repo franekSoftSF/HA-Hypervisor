@@ -175,6 +175,10 @@
       "vm_cpu_used": { "name": "CPU used" },
       "vm_host": { "name": "Host" },
       "vm_ip": { "name": "IP address" },
+      "vm_os": {
+        "name": "Operating system",
+        "state": { "windows": "Windows", "linux": "Linux", "other": "Other" }
+      },
       "vm_snapshots": { "name": "Snapshots", "unit_of_measurement": "snapshots" },
       "vm_memory_used": { "name": "Memory used" },
       "vm_storage": { "name": "Storage used" },

@@ -8,7 +8,7 @@ zasilanie maszyn, wyłączanie i uruchamianie klastra oraz scenariusze startu. O
 
 ![Panel](https://raw.githubusercontent.com/franekSoftSF/HA-Hypervisor/main/docs/images/pl/dashboard.png)
 
-*Zrzuty pochodzą z Home Assistant 2026.11 połączonego z `vcsim`, symulatorem vSphere, dlatego większość wartości jest
+*Zrzuty pochodzą z Home Assistant 2026.12 połączonego z `vcsim`, symulatorem vSphere, dlatego większość wartości jest
 niska, a nazwy hostów są wygenerowane.*
 
 ```
@@ -23,7 +23,7 @@ To agent otwiera połączenie, więc nic nie musi wchodzić do sieci vCenter. Ha
 **Agent musi działać poza klastrem**, na zawsze włączonym urządzeniu w sieci zarządzania. Inaczej wyłączy się razem
 z klastrem i nic go już nie uruchomi.
 
-Wymaga Home Assistant 2026.11 lub nowszego oraz integracji MQTT.
+Wymaga Home Assistant 2026.12 lub nowszego oraz integracji MQTT.
 
 ## Co dostajesz
 

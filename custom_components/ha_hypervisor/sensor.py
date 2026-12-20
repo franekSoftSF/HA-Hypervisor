@@ -56,6 +56,7 @@ from .protocol import (
 )
 
 STATE_IDLE = "idle"
+OS_FAMILIES = ["windows", "linux", "other"]
 
 
 def _percent(used: float, total: float) -> float | None:
@@ -67,6 +68,7 @@ class ValueDescription(SensorEntityDescription):
     """A sensor read from one record."""
 
     value_fn: Callable[[dict[str, Any]], Any]
+    attributes_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
 
 
 def _measure(key: str, unit: str, value_fn: Callable, **kwargs: Any) -> ValueDescription:
@@ -120,6 +122,17 @@ VM_SENSORS = (
         translation_key="vm_ip",
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda i: i.get("ip"),
+        attributes_fn=lambda i: {"addresses": i.get("ips") or []},
+    ),
+    ValueDescription(
+        key="vm_os",
+        translation_key="vm_os",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        device_class=SensorDeviceClass.ENUM,
+        options=OS_FAMILIES,
+        # Unknown for an agent older than this sensor.
+        value_fn=lambda i: i.get("os") if i.get("os") in OS_FAMILIES else None,
+        attributes_fn=lambda i: {"name": i.get("guest_os")},
     ),
 )
 
@@ -269,6 +282,12 @@ class ItemSensor(ItemEntity, SensorEntity):
         """Return the value."""
         item = self.item
         return self.entity_description.value_fn(item) if item else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the details of the value, when it has any."""
+        item, details = self.item, self.entity_description.attributes_fn
+        return details(item) if item and details else None
 
 
 class OperationSensor(ClusterEntity, SensorEntity):

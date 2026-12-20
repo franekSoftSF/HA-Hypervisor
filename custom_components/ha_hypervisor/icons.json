@@ -21,6 +21,11 @@
       "scenario_storage": { "default": "mdi:harddisk" },
       "vms_running": { "default": "mdi:desktop-classic" },
       "vm_snapshots": { "default": "mdi:camera-burst" },
+      "vm_ip": { "default": "mdi:ip-network" },
+      "vm_os": {
+        "default": "mdi:desktop-classic",
+        "state": { "windows": "mdi:microsoft-windows", "linux": "mdi:linux" }
+      },
       "vms_total": { "default": "mdi:desktop-classic" }
     },
     "switch": {

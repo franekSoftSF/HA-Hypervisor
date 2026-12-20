@@ -32,6 +32,8 @@ class Guest:
     kind: str = "qemu"  # qemu or lxc
     running: bool = False
     agent: bool = True  # QEMU guest agent installed
+    ostype: str = ""  # empty: l26 or debian
+    osinfo: dict[str, str] | None = None  # what the guest agent says
     ignores_shutdown: bool = False
     template: bool = False
     ha: str | None = None  # HA requested state: started, stopped, ...
@@ -59,6 +61,7 @@ class Cluster:
     events: list[str] = field(default_factory=list)
     # Things a real cluster would punish: fencing, killed guests.
     violations: list[str] = field(default_factory=list)
+    config_reads: int = 0
     lock: threading.RLock = field(default_factory=threading.RLock)
     tls: ssl.SSLContext | None = None
     host: str = "127.0.0.1"
@@ -436,6 +439,13 @@ def route(cluster: Cluster, here: str, method: str, path: str, params: dict[str,
     if match:
         return _snapshot(cluster, method, params, *match.groups())
 
+    match = re.fullmatch(r"/nodes/([^/]+)/(qemu|lxc)/(\d+)/config", path)
+    if match:
+        _reach(cluster, match.group(1))
+        guest = _guest(cluster, *match.groups())
+        cluster.config_reads += 1
+        return {"ostype": guest.ostype or ("l26" if guest.kind == "qemu" else "debian")}
+
     match = re.fullmatch(r"/nodes/([^/]+)/lxc/(\d+)/interfaces", path)
     if match:
         _reach(cluster, match.group(1))
@@ -476,8 +486,14 @@ def route(cluster: Cluster, here: str, method: str, path: str, params: dict[str,
                                 {"ip-address": f"10.0.1.{guest.vmid % 250}", "ip-address-type": "ipv4"},
                             ],
                         },
+                        {
+                            "name": "docker0",
+                            "ip-addresses": [{"ip-address": "172.17.0.1", "ip-address-type": "ipv4"}],
+                        },
                     ]
                 }
+            if action == "agent/get-osinfo":
+                return {"result": guest.osinfo or {"id": "debian", "pretty-name": "Debian GNU/Linux 13 (trixie)"}}
             raise ApiError(501, "not implemented")
         if method != "POST":
             raise ApiError(501, "not implemented")
@@ -556,7 +572,10 @@ def main() -> None:
         name, port = item.split("=")
         cluster.add_node(name, int(port))
     first = next(iter(cluster.nodes))
-    cluster.add_guest(100, "ad01", first, running=True)
+    cluster.add_guest(
+        100, "ad01", first, running=True, ostype="win11",
+        osinfo={"id": "mswindows", "pretty-name": "Windows Server 2025 Standard"},
+    )
     cluster.add_guest(101, "files01", first, running=True)
     cluster.add_guest(102, "media01", first, running=False, agent=False)
     cluster.add_guest(200, "pihole", first, kind="lxc", running=True)

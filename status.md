@@ -1,6 +1,6 @@
 # Status
 
-Version 0.10.1, built for Home Assistant 2026.11. Agent 0.3.1 runs on the real Supermicro lab (172.16.2.20, vCenter HomeLAB).
+Version 0.11.0, built for Home Assistant 2026.12. Agent 0.3.1 runs on the real Supermicro lab (172.16.2.20, vCenter HomeLAB).
 
 ## Done
 - Agent: statistics, VM power, cluster shutdown and start, scenarios, signed MQTT protocol, Redfish, IPMI, WOL.
@@ -22,11 +22,14 @@ Version 0.10.1, built for Home Assistant 2026.11. Agent 0.3.1 runs on the real S
   Scenarios (one card per scenario with a per VM usage table). Reason of the last failed
   operation on the Overview tab. Agent log in HA: the agent keeps its last 2000 log lines in memory (logbuffer.py),
   the logs command returns them, the panel downloads them and the diagnostics include them.
+- Operating system (windows, linux, other) and all IP addresses of every VM (agent guest.py), shown on the panel, with
+  a search box on the Overview tab by name, address, system and server.
+- Repository: Dependabot config, weekly pip-audit of the agent dependencies, CodeQL workflow.
 - Repairs after every start: agent not answering within a minute, agent older than the integration.
 - Agent self update: `update` downloads the release package for the machine, checks its .sha256 and installs it;
   `update --file` installs a downloaded package; `autoupdate enable` turns on a daily systemd timer. Updates wait
   while an operation runs. Not yet tried against the real GitHub releases from a lab machine.
-- Tests in Docker on the real Home Assistant 2026.11 image, hassfest, end-to-end stack with `vcsim`.
+- Tests in Docker on the real Home Assistant 2026.12 image, hassfest, end-to-end stack with `vcsim`.
 
 ## Not verified on real hardware
 - ESXi host shutdown (`vcsim` does not implement it), full shutdown and start sequence on a real vCenter.

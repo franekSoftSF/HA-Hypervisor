@@ -134,7 +134,9 @@ class FakeClient:
                 "storage_gb": 0,
                 "tools": vm.tools and vm.power == "on",
                 "ip": None,
+                "ips": [],
                 "guest_os": None,
+                "os": None,
                 "uptime_s": 0,
                 "snapshots": list(vm.snapshots),
             }

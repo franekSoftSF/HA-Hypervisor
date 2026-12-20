@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from fake_pve import SECRET, TOKEN, Cluster
+from ha_hypervisor_agent import pve
 from ha_hypervisor_agent.config import parse
 from ha_hypervisor_agent.inventory import build_state
 from ha_hypervisor_agent.operations import OperationFailed
@@ -463,3 +464,36 @@ def test_agent_never_stops_its_own_node_as_empty(on_node):
     operation = on_node.run(CMD_SCENARIO_STOP, _scenario(["qemu-100"], empty=True))
     assert operation["status"] == OP_COMPLETED, operation
     assert on_node.cluster.nodes["pve"].online
+
+
+def _vms(lab):
+    state = build_state(lab.config, lab.infra, lab.store, lab.view())
+    return {vm["name"]: vm for vm in state["vms"]}
+
+
+def test_proxmox_os_and_addresses(single):
+    guests = single.cluster.guests
+    guests[100].osinfo = {"id": "mswindows", "pretty-name": "Windows Server 2025 Standard"}
+    guests[101].ostype = "win11"  # no guest agent
+    guests[300].ostype = "other"  # off, nothing known
+    vms = _vms(single)
+    assert (vms["dc01"]["guest_os"], vms["dc01"]["os"]) == ("Windows Server 2025 Standard", "windows")
+    assert vms["dc01"]["ips"] == ["10.0.1.100"]  # neither docker0 nor link-local
+    assert (vms["web01"]["guest_os"], vms["web01"]["os"]) == ("Windows 11/2022/2025", "windows")
+    assert vms["web01"]["ips"] == []
+    assert (vms["dns"]["guest_os"], vms["dns"]["os"]) == ("Debian LXC container", "linux")
+    assert vms["test"]["os"] is None
+
+    reads = single.cluster.config_reads
+    guests[100].running = False
+    vms = _vms(single)
+    assert single.cluster.config_reads == reads  # not asked again on every poll
+    assert vms["dc01"]["guest_os"] == "Windows Server 2025 Standard"  # remembered while off
+
+
+def test_proxmox_os_is_read_again_after_a_while(single, monkeypatch):
+    _vms(single)
+    reads = single.cluster.config_reads
+    monkeypatch.setattr(pve, "_OS_TTL", -1)
+    _vms(single)
+    assert single.cluster.config_reads > reads

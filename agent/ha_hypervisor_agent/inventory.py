@@ -151,6 +151,7 @@ def build_state(
                 "mem_mb": 0,
                 "tools": False,
                 "ip": None,
+                "ips": [],
                 "uptime_s": 0,
             }
 
